@@ -1,0 +1,101 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import FileDeck
+
+final class BrowserTests: XCTestCase {
+    @MainActor
+    func testSessionAndCollections() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let deck = Deck(defaults: defaults)
+        let path = URL(fileURLWithPath: "/tmp/Design", isDirectory: true)
+        deck.openTab(at: path)
+        deck.arrange(.four)
+        deck.tab.pinned = true
+        try deck.submit(.layout, text: "Studio", find: "")
+        try deck.submit(.space, text: "Product", find: "")
+        let group = try XCTUnwrap(deck.selectedGroup)
+        deck.add([path, path], to: group.id)
+        try deck.submit(.link, text: "https://example.org/", find: "")
+        XCTAssertThrowsError(try deck.submit(.link, text: "file:///etc", find: ""))
+        deck.save()
+        let reopened = Deck(defaults: defaults)
+        XCTAssertEqual(reopened.tabs.count, 2)
+        XCTAssertEqual(reopened.tab.panes.count, 4)
+        XCTAssertEqual(reopened.pane.directory, path)
+        XCTAssertEqual(reopened.library.layouts.first?.name, "Studio")
+        XCTAssertEqual(reopened.library.spaces.first?.items.count, 2)
+        reopened.closeTab(1)
+        XCTAssertEqual(reopened.tabs.count, 2)
+        reopened.tab.index = 3
+        reopened.arrange(.one)
+        XCTAssertEqual(reopened.pane.directory, path)
+    }
+
+    func testDuplicateDetectionAndStaleKeeper() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: folder) }
+        for name in ["a", "b", "c", ".hidden"] {
+            try Data((name == "c" ? "diff" : "same").utf8).write(to: folder.appendingPathComponent(name))
+        }
+        try fm.createSymbolicLink(at: folder.appendingPathComponent("link"), withDestinationURL: folder.appendingPathComponent("a"))
+        try fm.linkItem(at: folder.appendingPathComponent("c"), to: folder.appendingPathComponent("hardlink"))
+        let report = try Scan.inspect(folder)
+        XCTAssertEqual(report.count, 3)
+        XCTAssertEqual(report.duplicates.count, 1)
+        let pair = try XCTUnwrap(report.duplicates.first)
+        let change = Change(.trash, pair.id, duplicate: pair)
+        try Data("changed".utf8).write(to: pair.keeper)
+        XCTAssertEqual(BatchResult.run([change]).completed, 0)
+        XCTAssertEqual(try Data(contentsOf: pair.id), Data("same".utf8))
+    }
+
+    func testTrashAndPutBack() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("FileDeck-\(UUID().uuidString).txt")
+        try Data("test".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let result = BatchResult.run([Change(.trash, file)])
+        XCTAssertEqual(result.completed, 1, "\(result.errors)")
+        XCTAssertNil(Stamp(file))
+        let restore = BatchResult.run(result.undo)
+        XCTAssertEqual(restore.completed, 1, "\(restore.errors)")
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "test")
+    }
+
+    @MainActor
+    func testWindowLayout() throws {
+        _ = NSApplication.shared
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let deck = Deck(defaults: defaults)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite).appendingPathComponent("Studio")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        for name in ["Assets", "Design", "Projects", "Reports"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: false)
+        }
+        for name in ["Brief.md", "Budget.csv", "Preview.jpg", "Presentation.pdf", "Notes.txt"] {
+            try Data(name.utf8).write(to: root.appendingPathComponent(name))
+        }
+        deck.pane.go(root)
+        deck.pane.listing = try Listing.read(root, hidden: false)
+        deck.pane.listing.items = Ordering.name.ordered(deck.pane.listing.items, reversed: false)
+        let host = NSHostingView(rootView: Browser(deck: deck))
+        let frame = NSRect(x: 0, y: 0, width: 1170, height: 710)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThanOrEqual(host.bounds.width, 840)
+        let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: image)
+        XCTAssertGreaterThan(image.pixelsHigh, 500)
+        if let path = ProcessInfo.processInfo.environment["FILEDECK_SNAPSHOT"] {
+            try image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        }
+    }
+}
