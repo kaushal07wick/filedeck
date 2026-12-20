@@ -12,7 +12,7 @@ struct Sidebar: View {
     ]
 
     private func location(_ url: URL, title: String? = nil, icon: String = "folder") -> some View {
-        row(title ?? url.title, icon, deck.page == .files && deck.pane.directory.path == url.path) { deck.show(url) }
+        row(title ?? url.title, icon, deck.page == .files && deck.pane.directory.path == url.path) { deck.browse(url) }
             .dropDestination(for: URL.self) { urls, _ in
                 deck.transfer(urls, to: url, move: !NSEvent.modifierFlags.contains(.option))
                 return true
@@ -55,64 +55,69 @@ struct Sidebar: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 32, height: 32)
-                    Text("FileDeck").foregroundStyle(ink).font(.system(size: 17, weight: .semibold)).tracking(-0.45)
-                }.padding(.horizontal, 6).padding(.top, 10)
-                heading("Library")
-                ForEach(paths, id: \.2) { title, symbol, path in
-                    location(URL(fileURLWithPath: (path as NSString).expandingTildeInPath), title: title, icon: symbol)
-                }
-                group(deck.library.shelf, icon: "tray")
-                row("Bookmarks", "bookmark", deck.page == .group(deck.library.links.id)) { deck.page = .group(deck.library.links.id) }
-                if !deck.library.pinned.isEmpty {
-                    heading("Pinned")
-                    ForEach(deck.library.pinned, id: \.self) { location($0, icon: "pin") }
-                }
-                HStack {
-                    heading("Workspaces")
-                    Spacer()
-                    if !deck.library.spaces.isEmpty {
-                        Button("Add Workspace", systemImage: "plus") { deck.input = .space }
-                            .labelStyle(.iconOnly).buttonStyle(.borderless).padding(.top, 13).padding(.trailing, 10)
-                    }
-                }
-                if deck.library.spaces.isEmpty {
-                    row("New Workspace…", "plus.circle", false) { deck.input = .space }
-                }
-                ForEach(deck.library.spaces) { space in
-                    group(space, icon: "square.stack")
-                        .contextMenu {
-                            Button("Remove Workspace References") {
-                                if deck.page == .group(space.id) { deck.page = .files }
-                                deck.library.spaces.removeAll { $0.id == space.id }
-                            }
-                        }
-                }
-                if !deck.library.layouts.isEmpty {
-                    heading("Saved Layouts")
-                    ForEach(deck.library.layouts) { layout in
-                        row(layout.name, layout.arrangement.symbol, false) { deck.openTab(layout) }
-                            .contextMenu { Button("Remove Layout") { deck.library.layouts.removeAll { $0.id == layout.id } } }
-                    }
-                }
-                heading("Tools")
-                row("Storage", "externaldrive", deck.page == .storage) { deck.page = .storage }
-                row("Developer", "chevron.left.forwardslash.chevron.right", deck.page == .tools) { deck.page = .tools }
-                heading("Locations")
-                ForEach(volumes, id: \.self) { url in
-                    location(url, title: FileManager.default.displayName(atPath: url.path), icon: "externaldrive")
-                }
-                let cloud = URL.homeDirectory.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
-                if cloud.isFolder { location(cloud, title: "iCloud Drive", icon: "icloud") }
-            }.padding(.horizontal, 10).padding(.bottom)
+        // Keep the scroll view below the toolbar so its content and hit regions share one origin.
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 32, height: 32)
+                Text("FileDeck").foregroundStyle(ink).font(.system(size: 17, weight: .semibold)).tracking(-0.45)
+            }.padding(.horizontal, 16).padding(.top, 10)
+            ScrollView { rows }
         }
         .background(.regularMaterial)
         .onAppear { refresh() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in refresh() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in refresh() }
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            heading("Library")
+            ForEach(paths, id: \.2) { title, symbol, path in
+                location(URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true), title: title, icon: symbol)
+            }
+            group(deck.library.shelf, icon: "tray")
+            row("Bookmarks", "bookmark", deck.page == .group(deck.library.links.id)) { deck.page = .group(deck.library.links.id) }
+            if !deck.library.pinned.isEmpty {
+                heading("Pinned")
+                ForEach(deck.library.pinned, id: \.self) { location($0, icon: "pin") }
+            }
+            HStack {
+                heading("Workspaces")
+                Spacer()
+                if !deck.library.spaces.isEmpty {
+                    Button("Add Workspace", systemImage: "plus") { deck.input = .space }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless).padding(.top, 13).padding(.trailing, 10)
+                }
+            }
+            if deck.library.spaces.isEmpty {
+                row("New Workspace…", "plus.circle", false) { deck.input = .space }
+            }
+            ForEach(deck.library.spaces) { space in
+                group(space, icon: "square.stack")
+                    .contextMenu {
+                        Button("Remove Workspace References") {
+                            if deck.page == .group(space.id) { deck.page = .files }
+                            deck.library.spaces.removeAll { $0.id == space.id }
+                        }
+                    }
+            }
+            if !deck.library.layouts.isEmpty {
+                heading("Saved Layouts")
+                ForEach(deck.library.layouts) { layout in
+                    row(layout.name, layout.arrangement.symbol, false) { deck.openTab(layout) }
+                        .contextMenu { Button("Remove Layout") { deck.library.layouts.removeAll { $0.id == layout.id } } }
+                }
+            }
+            heading("Tools")
+            row("Storage", "externaldrive", deck.page == .storage) { deck.page = .storage }
+            row("Developer", "chevron.left.forwardslash.chevron.right", deck.page == .tools) { deck.page = .tools }
+            heading("Locations")
+            ForEach(volumes, id: \.self) { url in
+                location(url, title: FileManager.default.displayName(atPath: url.path), icon: "externaldrive")
+            }
+            let cloud = URL.homeDirectory.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
+            if cloud.isFolder { location(cloud, title: "iCloud Drive", icon: "icloud") }
+        }.padding(.horizontal, 10).padding(.bottom)
     }
 
     private func heading(_ title: String) -> some View {

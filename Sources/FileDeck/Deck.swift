@@ -68,10 +68,14 @@ enum Page: Equatable {
 
     func show(_ url: URL, in target: Pane? = nil) {
         if url.isFileURL && url.isFolder {
-            page = .files
-            (target ?? pane).go(url)
-            save()
+            browse(url, in: target)
         } else if !NSWorkspace.shared.open(url) { error = "Couldn’t open \(url.title)." }
+    }
+
+    func browse(_ folder: URL, in target: Pane? = nil) {
+        page = .files
+        (target ?? pane).go(folder)
+        save()
     }
 
     func openTab(_ layout: Layout? = nil, at folder: URL? = nil) {

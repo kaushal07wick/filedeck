@@ -41,37 +41,28 @@ func textureSymbol(for name: String) -> String? {
     }
 }
 
+private func paperLift(_ index: Int) -> Animation {
+    .spring(duration: 0.38, bounce: 0.08).delay(Double(index) * 0.045)
+}
+
 struct GlassFolder: View {
     let size: CGFloat
+    var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pointer: Double?
-
-    private var open: Bool { !reduceMotion && pointer != nil }
-    private var unit: CGFloat { size / 104 }
 
     var body: some View {
+        let lift = hovering && !reduceMotion ? size / 104 : 0
         ZStack {
             layer("GlassBack")
             layer("GlassPage")
-                .rotationEffect(.degrees(open ? -10 : 0))
-                .offset(x: open ? -6 * unit : 0, y: open ? -22 * unit : 0)
+                .offset(y: -16 * lift)
+                .animation(reduceMotion ? nil : paperLift(0), value: lift)
             layer("GlassPaper")
-                .rotationEffect(.degrees(open ? 9 : 0))
-                .offset(x: open ? 6 * unit : 0, y: open ? -30 * unit : 0)
+                .offset(y: -9 * lift)
+                .animation(reduceMotion ? nil : paperLift(1), value: lift)
             layer("GlassCover")
-                .rotation3DEffect(.degrees(open ? 34 : 0), axis: (1, 0, 0), anchor: UnitPoint(x: 0.5, y: 94 / 104))
         }
         .frame(width: size, height: size)
-        .rotation3DEffect(.degrees(reduceMotion ? 0 : (pointer ?? 0) * 12), axis: (0, 1, 0))
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: pointer)
-        .animation(reduceMotion ? nil : .spring(duration: 0.48, bounce: 0.25), value: open)
-        .onContinuousHover { phase in
-            guard size >= 45, !reduceMotion else { return }
-            switch phase {
-            case .active(let point): pointer = max(-1, min(1, 2 * point.x / size - 1))
-            case .ended: pointer = nil
-            }
-        }
         .accessibilityHidden(true)
     }
 }
@@ -80,9 +71,14 @@ struct FileGlyph: View {
     let url: URL
     let folder: Bool
     let size: CGFloat
+    @State private var hovering = false
 
     var body: some View {
-        if folder {
+        if folder && size >= 45 {
+            GlassFolder(size: size, hovering: hovering)
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        } else if folder {
             GlassFolder(size: size)
         } else {
             Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
@@ -123,7 +119,7 @@ struct TextureFolder: View {
                         }
                         .offset(x: w * (0.065 + CGFloat(index) * 0.048),
                                 y: w * (hovering ? 0.145 + CGFloat(index) * 0.094 : 0.39 + CGFloat(index) * 0.011))
-                        .animation(reduceMotion ? nil : .spring(duration: 0.38, bounce: 0.08).delay(Double(index) * 0.045), value: hovering)
+                        .animation(reduceMotion ? nil : paperLift(index), value: hovering)
                 }
                 layer("TexturePocket")
                 VStack(alignment: .leading, spacing: 0) {

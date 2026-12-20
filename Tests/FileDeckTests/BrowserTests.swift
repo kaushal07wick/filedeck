@@ -133,9 +133,19 @@ final class BrowserTests: XCTestCase {
         let outside = try sample(20, 55)
         XCTAssertLessThan(abs(inside.redComponent - outside.redComponent), 0.12)
         XCTAssertGreaterThan(try sample(52, 90).redComponent, 0.86)
+        let lifted = ImageRenderer(content: GlassFolder(size: 104, hovering: true))
+        lifted.scale = renderer.scale
+        let hovered = NSBitmapImageRep(cgImage: try XCTUnwrap(lifted.cgImage))
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            XCTAssertGreaterThan(try XCTUnwrap(hovered.colorAt(x: 200, y: 44)).alphaComponent, 0.9)
+        }
+        for y in [150, 200, 300, 360] {
+            XCTAssertEqual(image.colorAt(x: 200, y: y), hovered.colorAt(x: 200, y: y), "Cover moved on hover")
+        }
         if let path = ProcessInfo.processInfo.environment["FILEDECK_SNAPSHOT"] {
             let url = URL(fileURLWithPath: path).deletingPathExtension().appendingPathExtension("Glass.png")
             try image.representation(using: .png, properties: [:])?.write(to: url)
+            try hovered.representation(using: .png, properties: [:])?.write(to: url.appendingPathExtension("hover.png"))
         }
     }
 
