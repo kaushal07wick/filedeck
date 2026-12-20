@@ -261,7 +261,9 @@ struct FilePane: View {
                         .dropDestination(for: URL.self) { urls, _ in drop(urls, on: item) }
                     }
                 }.padding(.horizontal, 12).padding(.vertical, 8)
-            }.focusable()
+            }
+            .focusable()
+            .focusEffectDisabled()
         case .columns:
             HSplitView {
                 if deck.tab.panes.count == 1 {
