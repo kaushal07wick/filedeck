@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FileDeck · Interactive design</title>
+  <link rel="stylesheet" href="filedeck.css">
+</head>
+<body>
+  <main id="window" aria-label="FileDeck">
+    <aside id="sidebar">
+      <div class="chrome">
+        <div class="lights">
+          <button data-action="close" title="Close preview" aria-label="Close preview">×</button>
+          <button data-action="minimize" title="Minimize" aria-label="Minimize">−</button>
+          <button data-action="zoom" title="Zoom" aria-label="Zoom">+</button>
+        </div>
+        <button data-action="sidebar" title="Hide sidebar" aria-label="Hide sidebar" data-symbol="sidebar"></button>
+      </div>
+      <div class="brand"><span class="logo"></span>FileDeck</div>
+      <nav aria-label="Locations" id="places"></nav>
+    </aside>
+    <section id="browser">
+      <header class="chrome" id="toolbar" aria-label="Toolbar"></header>
+      <div id="tabs" hidden></div>
+      <div id="workspace">
+        <div id="panes"></div>
+        <aside id="inspector" aria-label="Inspector"></aside>
+      </div>
+      <footer id="status" aria-live="polite"></footer>
+    </section>
+  </main>
+  <button id="restore" data-action="restore" hidden><span class="logo"></span>Open FileDeck</button>
+  <div id="menu" hidden></div>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <script src="sample.js"></script>
+  <script src="filedeck.js"></script>
+</body>
+</html>

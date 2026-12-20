@@ -16,6 +16,22 @@ open dist/FileDeck.app
 
 The build script makes a locally signed app for the current Mac. FileDeck has no installer or update service. The window test needs a logged-in graphical session and renders offscreen.
 
+## Interactive HTML design
+
+Open [Design/index.html](Design/index.html) in a local checkout. The preview starts in Downloads with fictional data. Select a file, press Space to preview it or Return to rename it. Double-click a folder to browse it. The sidebar, view controls, search, tabs, split panes and inspector share the same sample library. Reloading restores the initial state. The preview has no access to your Mac’s files or system tools.
+
+Run `node scripts/design.mjs --serve` to preview edits at [localhost](http://127.0.0.1:4178/). Run `node scripts/design.mjs` to export a single offline file at `dist/FileDeck.html`. Both commands use the artwork bundled with FileDeck.
+
+Run the interaction checks in headless Firefox from the repository root with Node.js and npm installed.
+
+```sh
+node scripts/design.mjs
+npm install --prefix .build/art-tools playwright@1.66.0
+.build/art-tools/node_modules/.bin/playwright install firefox
+cp scripts/test-design.mjs .build/art-tools/
+node .build/art-tools/test-design.mjs
+```
+
 ## Working with files
 
 - **Browse** in Glass icon, Material Texture, list or column view. Open a tab, split it into panes, then save the arrangement from the Layout menu. Pin or rename tabs from their context menus.
