@@ -24,6 +24,30 @@ try {
   await page.waitForSelector('.grid .item')
   assert.equal(await page.locator('.item').count(), 25)
   await snapshot('design')
+  const checkTheme = async (canvas, ink) => {
+    const style = (selector, key) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((el, property) => getComputedStyle(el)[property], key)
+    for (const selector of ['#window', '#toolbar', '#inspector', '#status', '.search']) {
+      assert.equal(await style(selector, 'backgroundColor'), canvas)
+      assert.equal(await style(selector, 'color'), ink)
+    }
+    for (const selector of ['#places [aria-current]', '.item[aria-pressed="true"] .name']) {
+      assert.equal(await style(selector, 'backgroundColor'), ink)
+      assert.equal(await style(selector, 'color'), canvas)
+    }
+    await action('menu-more')
+    await action('theme')
+  }
+  const black = 'rgb(0, 0, 0)',
+    white = 'rgb(255, 255, 255)'
+  await checkTheme(black, white)
+  await snapshot('design-light')
+  await checkTheme(white, black)
+  await page.locator('#places [aria-current]').hover()
+  assert(await page.locator('#sidebar').evaluate((el) => el.style.getPropertyValue('--reflection') !== ''))
   const glass = button('Coastal Study').locator('.glass')
   const background = await glass.evaluate((el) => getComputedStyle(el, '::after').backgroundImage)
   assert.match(background, /data:image\/png;base64,/)
@@ -31,6 +55,10 @@ try {
   await page.waitForTimeout(510)
   assert.equal(await glass.evaluate((el) => getComputedStyle(el, '::after').transform), 'none')
   assert.notEqual(await glass.evaluate((el) => getComputedStyle(el, '::before').transform), 'none')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('#places [aria-current]').hover()
+  assert.equal(await page.locator('#sidebar').evaluate((el) => el.style.getPropertyValue('--reflection')), '')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await click('Brand Assets')
   assert.equal(await page.locator('#inspector strong').textContent(), 'Brand Assets')
   await page.keyboard.press('Space')

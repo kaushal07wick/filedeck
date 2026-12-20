@@ -112,8 +112,8 @@ function glyph(i) {
   return `<span class="paper"><b>${esc(i.ext.slice(0, 5))}</b></span>`
 }
 function side() {
-  const place = ([dir, symbol], index) =>
-    `<button class="place ${index < 6 ? 'main' : ''}" data-open="${dir.id}" ${dir === pane.dir ? 'aria-current="page"' : ''}>${icon(symbol)}<span class="truncate">${esc(dir.name)}</span></button>`
+  const place = ([dir, symbol]) =>
+    `<button class="place" data-open="${dir.id}" ${dir === pane.dir ? 'aria-current="page"' : ''}>${icon(symbol)}<span class="truncate">${esc(dir.name)}</span></button>`
   $('#places').innerHTML = `<h3>Library</h3>${library.map(place).join('')}
     ${pinned.length ? '<h3>Pinned</h3>' + pinned.map((i) => place([i, 'folder'])).join('') : ''}
     <h3>Workspaces${spaces.length ? cmd('workspace', 'Add Workspace', 'plus') : ''}</h3>
@@ -690,6 +690,15 @@ document.addEventListener('drop', (e) => {
   if (!dest.items.includes(item)) dest.items.push(item)
   render()
 })
+
+const sidebar = $('#sidebar')
+const reflections = matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)')
+sidebar.addEventListener('pointermove', (event) => {
+  if (!reflections.matches) return
+  const bounds = sidebar.getBoundingClientRect()
+  sidebar.style.setProperty('--reflection', `${event.clientX - bounds.left}px ${event.clientY - bounds.top}px`)
+})
+sidebar.addEventListener('pointerleave', () => sidebar.style.removeProperty('--reflection'))
 
 $('[data-symbol]').innerHTML = icon('sidebar')
 render()
