@@ -209,7 +209,7 @@ private struct SelectedFolder: View {
                 TextureFolder(title: item.name, caption: "Folder preview", files: contents)
             } else {
                 VStack {
-                    GlassFolder(mark: .named(item.name), size: 98)
+                    GlassFolder(size: 98)
                     Text(item.name).font(.headline)
                     if let problem { Text(problem).font(.callout).foregroundStyle(.secondary) }
                 }.frame(maxWidth: .infinity)

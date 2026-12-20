@@ -28,7 +28,7 @@ The build script makes a locally signed app for the current Mac. FileDeck has no
 
 ## Folder artwork
 
-The blue Glass and orange Material Texture layers come from [FreeUI Folders](https://freeui.frommybalcony.com/components/folders/). FileDeck combines the bundled artwork with native symbols, visible filenames and item counts. Use the first two controls in the View picker for Glass icons and Material Texture cards. Hover over a Glass folder to lift its papers, or hover over a textured folder to preview up to three names. Reduce Motion disables the movement. The search field uses Liquid Glass on macOS 26 and newer with a solid fallback.
+The blue Glass and orange Material Texture layers come from [FreeUI Folders](https://freeui.frommybalcony.com/components/folders/). Use the first two controls in the View picker to switch between them. Hover over a Glass folder to lift the papers behind its frosted cover, or hover over a textured folder to preview up to three names. Reduce Motion disables the movement. The search field uses Liquid Glass on macOS 26 and newer with a solid fallback.
 
 The eight PNG layers ship with the source. To regenerate them, run the following from the repository root with Node.js and npm installed. The rendering tools stay in the build folder.
 

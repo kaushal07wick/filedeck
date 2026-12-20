@@ -20,44 +20,30 @@ private func layer(_ name: String) -> some View {
         .resizable().interpolation(.high)
 }
 
-struct FolderMark {
-    let symbol: String?
-    let shift: Double
-    let tint: Color
-
-    init(_ symbol: String?, _ shift: Double = 0, _ tint: Color = .blue) {
-        self.symbol = symbol
-        self.shift = shift
-        self.tint = tint
-    }
-
-    static func named(_ name: String) -> FolderMark {
-        switch name.lowercased() {
-        case "downloads": FolderMark("arrow.down.circle", -74, .green)
-        case "applications", "apps": FolderMark("square.grid.2x2", 42, .indigo)
-        case "workspace", "workspaces", "projects": FolderMark("square.stack.3d.up", 42, .indigo)
-        case "desktop": FolderMark("desktopcomputer")
-        case "pictures", "photos", "images", "design": FolderMark("photo", 112, .pink)
-        case "music", "audio": FolderMark("music.note", 135, .pink)
-        case "movies", "videos": FolderMark("film", 65, .purple)
-        case "documents": FolderMark("doc.text")
-        case "developer", "development", "code", "src": FolderMark("chevron.left.forwardslash.chevron.right", 176, .orange)
-        case "library", "storage": FolderMark("square.stack", -34, .teal)
-        case "public", "shared": FolderMark("person.2", -67, .green)
-        case "archives", "backup", "backups": FolderMark("archivebox", 175, .orange)
-        case "icloud drive", "com~apple~clouddocs": FolderMark("icloud")
-        case "reports", "spreadsheets": FolderMark("chart.bar", -72, .green)
-        case "assets": FolderMark("sparkles", -35, .teal)
-        default: FolderMark(nil)
-        }
+func textureSymbol(for name: String) -> String? {
+    switch name.lowercased() {
+    case "downloads": "arrow.down.circle"
+    case "applications", "apps": "square.grid.2x2"
+    case "workspace", "workspaces", "projects": "square.stack.3d.up"
+    case "desktop": "desktopcomputer"
+    case "pictures", "photos", "images", "design": "photo"
+    case "music", "audio": "music.note"
+    case "movies", "videos": "film"
+    case "documents": "doc.text"
+    case "developer", "development", "code", "src": "chevron.left.forwardslash.chevron.right"
+    case "library", "storage": "square.stack"
+    case "public", "shared": "person.2"
+    case "archives", "backup", "backups": "archivebox"
+    case "icloud drive", "com~apple~clouddocs": "icloud"
+    case "reports", "spreadsheets": "chart.bar"
+    case "assets": "sparkles"
+    default: nil
     }
 }
 
 struct GlassFolder: View {
-    let mark: FolderMark
     let size: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var opaque
     @State private var pointer: Double?
 
     private var open: Bool { !reduceMotion && pointer != nil }
@@ -65,33 +51,15 @@ struct GlassFolder: View {
 
     var body: some View {
         ZStack {
-            if size < 45 {
-                layer("Glass").hueRotation(.degrees(mark.shift))
-            } else {
-                Rectangle().fill(mark.tint.gradient).mask(layer("GlassBack"))
-                layer("GlassPage")
-                    .rotationEffect(.degrees(open ? -10 : 0))
-                    .offset(x: open ? -6 * unit : 0, y: open ? -22 * unit : 0)
-                layer("GlassPaper")
-                    .rotationEffect(.degrees(open ? 9 : 0))
-                    .offset(x: open ? 6 * unit : 0, y: open ? -30 * unit : 0)
-                layer("GlassCover").hueRotation(.degrees(mark.shift))
-                    .rotation3DEffect(.degrees(open ? 34 : 0), axis: (1, 0, 0), anchor: UnitPoint(x: 0.5, y: 0.9))
-            }
-            ZStack {
-                let cover = RoundedRectangle(cornerRadius: unit * 14, style: .continuous)
-                cover.fill(LinearGradient(colors: [
-                    mark.tint.opacity(opaque ? 1 : 0.24), mark.tint.opacity(opaque ? 1 : 0.76)
-                ], startPoint: .topLeading, endPoint: .bottomTrailing))
-                cover.strokeBorder(.white.opacity(0.56), lineWidth: max(0.45, unit))
-                if let symbol = mark.symbol {
-                    Image(systemName: symbol).font(.system(size: unit * 28, weight: .bold))
-                        .foregroundStyle(.white).shadow(color: .black.opacity(0.26), radius: unit, y: unit)
-                }
-            }
-            .frame(width: unit * 92, height: unit * 58)
-            .rotation3DEffect(.degrees(open ? 34 : 0), axis: (1, 0, 0), anchor: .bottom)
-            .offset(y: unit * 13)
+            layer("GlassBack")
+            layer("GlassPage")
+                .rotationEffect(.degrees(open ? -10 : 0))
+                .offset(x: open ? -6 * unit : 0, y: open ? -22 * unit : 0)
+            layer("GlassPaper")
+                .rotationEffect(.degrees(open ? 9 : 0))
+                .offset(x: open ? 6 * unit : 0, y: open ? -30 * unit : 0)
+            layer("GlassCover")
+                .rotation3DEffect(.degrees(open ? 34 : 0), axis: (1, 0, 0), anchor: UnitPoint(x: 0.5, y: 94 / 104))
         }
         .frame(width: size, height: size)
         .rotation3DEffect(.degrees(reduceMotion ? 0 : (pointer ?? 0) * 12), axis: (0, 1, 0))
@@ -115,7 +83,7 @@ struct FileGlyph: View {
 
     var body: some View {
         if folder {
-            GlassFolder(mark: .named(url.title), size: size)
+            GlassFolder(size: size)
         } else {
             Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
                 .resizable().scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
@@ -167,7 +135,7 @@ struct TextureFolder: View {
                         if let entry {
                             Text(entry.modified, format: .dateTime.month().day().year())
                             Spacer(minLength: 0)
-                            Image(systemName: FolderMark.named(title).symbol ?? "folder")
+                            Image(systemName: textureSymbol(for: title) ?? "folder")
                         } else {
                             Text("\(files.count)").font(.system(size: max(14, w * 0.075), weight: .bold, design: .monospaced))
                             Text(files.count == 1 ? "ITEM" : "ITEMS")

@@ -138,7 +138,7 @@ struct Tabs: View {
                                     HStack {
                                         if tab.pinned {
                                             Image(systemName: "pin.fill").foregroundStyle(.secondary)
-                                        } else { GlassFolder(mark: .named(tab.active.directory.title), size: 19) }
+                                        } else { GlassFolder(size: 19) }
                                         Text(tab.name).lineLimit(1).truncationMode(.middle)
                                     }.frame(minWidth: 85, maxWidth: 180, alignment: .leading).contentShape(Rectangle())
                                 }

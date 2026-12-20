@@ -32,10 +32,32 @@ try {
   await page.addStyleTag({ content: 'body.glass-preview{background:transparent}.glass-folder{font-size:2px}.folder-label{display:none}' })
   for (const [name, visible] of [
     ["Glass", "*"], ["GlassBack", ".folder-back,.folder-tab"],
-    ["GlassPage", ".sheet-back"], ["GlassPaper", ".sheet-front"], ["GlassCover", ".folder-cover"]
+    ["GlassPage", ".sheet-back"], ["GlassPaper", ".sheet-front"]
   ]) {
     await capture(name, ".glass-folder", ".folder-icon > span:not(:is(" + visible + ")) {visibility:hidden}")
   }
+
+  // A transparent screenshot loses the backdrop. Bake FreeUI's blur into the moving cover.
+  await page.evaluate(() => {
+    const icon = document.querySelector(".folder-icon")
+    const cover = icon.querySelector(".folder-cover")
+    const backdrop = icon.cloneNode(true)
+    backdrop.querySelector(".folder-cover").remove()
+    backdrop.style.filter = getComputedStyle(cover).backdropFilter
+    cover.append(backdrop)
+  })
+  await capture("GlassCover", ".glass-folder", `
+    .glass-folder > .folder-icon > span:not(.folder-cover) { visibility:hidden }
+    .folder-cover { overflow:hidden; -webkit-backdrop-filter:none; backdrop-filter:none }
+    .folder-cover > .folder-icon {
+      inset:-37em auto auto -7em; width:104em; height:104em;
+      background:#f5f5f5; box-shadow:0 0 0 40em #f5f5f5; transform:none; perspective:none
+    }
+    .folder-cover::before {
+      content:""; position:absolute; inset:-1em; z-index:1;
+      border:inherit; border-radius:inherit; background:inherit; box-shadow:inherit
+    }
+  `)
 } finally {
   await browser.close()
 }

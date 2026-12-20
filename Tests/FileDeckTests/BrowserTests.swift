@@ -115,6 +115,30 @@ final class BrowserTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testGlassFolder() throws {
+        let glyph = FileGlyph(url: URL(fileURLWithPath: "/Downloads"), folder: true, size: 104)
+        let renderer = ImageRenderer(content: glyph)
+        renderer.scale = 4
+        let image = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+        func sample(_ x: Int, _ y: Int) throws -> NSColor {
+            try XCTUnwrap(image.colorAt(x: x * 4, y: y * 4)?.usingColorSpace(.sRGB))
+        }
+        let tab = try sample(22, 16)
+        XCTAssertGreaterThan(tab.blueComponent - tab.redComponent, 0.5)
+        let paper = try sample(45, 29)
+        XCTAssertGreaterThan(paper.redComponent, paper.blueComponent)
+        // The frosted front softens the paper edge and fades to white at the base.
+        let inside = try sample(24, 55)
+        let outside = try sample(20, 55)
+        XCTAssertLessThan(abs(inside.redComponent - outside.redComponent), 0.12)
+        XCTAssertGreaterThan(try sample(52, 90).redComponent, 0.86)
+        if let path = ProcessInfo.processInfo.environment["FILEDECK_SNAPSHOT"] {
+            let url = URL(fileURLWithPath: path).deletingPathExtension().appendingPathExtension("Glass.png")
+            try image.representation(using: .png, properties: [:])?.write(to: url)
+        }
+    }
+
     func testFreeUIArtworkAndSymbols() throws {
         for layer in ["Glass", "GlassBack", "GlassCover", "GlassPage", "GlassPaper",
                       "TextureBack", "TexturePaper", "TexturePocket"] {
@@ -122,8 +146,8 @@ final class BrowserTests: XCTestCase {
             let image = try XCTUnwrap(NSImage(contentsOf: url))
             XCTAssertTrue(image.isValid)
         }
-        XCTAssertEqual(FolderMark.named("Downloads").symbol, "arrow.down.circle")
-        XCTAssertEqual(FolderMark.named("DESIGN").symbol, "photo")
-        XCTAssertNil(FolderMark.named("Client 07").symbol)
+        XCTAssertEqual(textureSymbol(for: "Downloads"), "arrow.down.circle")
+        XCTAssertEqual(textureSymbol(for: "DESIGN"), "photo")
+        XCTAssertNil(textureSymbol(for: "Client 07"))
     }
 }
