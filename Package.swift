@@ -5,7 +5,7 @@ let package = Package(
     name: "FileDeck",
     platforms: [.macOS("15.0")],
     targets: [
-        .executableTarget(name: "FileDeck"),
+        .executableTarget(name: "FileDeck", resources: [.process("Artwork")]),
         .testTarget(name: "FileDeckTests", dependencies: ["FileDeck"])
     ]
 )

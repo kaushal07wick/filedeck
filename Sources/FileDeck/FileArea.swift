@@ -19,7 +19,7 @@ struct FileArea: View {
         case .one:
             HSplitView {
                 pane(0)
-                if deck.library.preview { Inspector(pane: deck.pane, deck: deck).frame(minWidth: 205, idealWidth: 255, maxWidth: 390) }
+                if deck.library.preview { Inspector(pane: deck.pane, deck: deck).frame(minWidth: 205, idealWidth: 252, maxWidth: 298) }
             }
         case .two: HSplitView { pane(0); pane(1) }
         case .three: HSplitView { pane(0); pane(1); pane(2) }
@@ -39,6 +39,7 @@ struct FilePane: View {
     let index: Int
     @FocusState private var searching: Bool
     @FocusState private var browsing: Bool
+    @Environment(\.accessibilityReduceTransparency) private var opaque
     @State private var isTarget = false
     private var active: Bool { deck.tab.index == index }
     private var items: [Entry] { pane.listing.items }
@@ -52,7 +53,7 @@ struct FilePane: View {
         let request = pane.request(deck.library)
         VStack(spacing: 0) {
             controls
-            Divider()
+            if deck.library.display == .list { columnHeadings }
             if let error = pane.problem {
                 ContentUnavailableView("Can’t open folder", systemImage: "folder.badge.questionmark", description: Text(error))
             } else {
@@ -78,7 +79,7 @@ struct FilePane: View {
                     }
             }
         }
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(Color.canvas)
         .overlay { if isTarget { RoundedRectangle(cornerRadius: 6).stroke(Color.deck, lineWidth: 2).allowsHitTesting(false) } }
         .dropDestination(for: URL.self) { urls, _ in
             activate()
@@ -94,65 +95,119 @@ struct FilePane: View {
     }
 
     private var controls: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 7) {
-                Menu {
-                    ForEach(ancestors, id: \.self) { url in
-                        Button(url.shortPath) { activate(); pane.go(url) }
-                    }
-                    Divider()
-                    Button("Go to Folder…") { activate(); deck.input = .path }
-                    Button("Copy Path") { copyPath(pane.directory) }
-                    Button("Open in Terminal") { terminal(pane.directory) }
-                    Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([pane.directory]) }
-                } label: {
-                    HStack {
-                        Image(systemName: "folder.fill").foregroundStyle(Color.deck)
-                        Text(pane.directory.title).lineLimit(1).truncationMode(.middle).fontWeight(.semibold)
-                        if pane.directory.path != "/" {
-                            Text(pane.directory.deletingLastPathComponent().shortPath).lineLimit(1)
-                                .truncationMode(.head).font(.callout).foregroundStyle(.secondary)
-                        }
-                    }
-                }.menuStyle(.borderlessButton).help(pane.directory.path)
-                Spacer(minLength: 1)
-                if pane.loading { ProgressView().controlSize(.small) }
-                Button("Up", systemImage: "arrow.up") { activate(); pane.go(pane.directory.deletingLastPathComponent()) }
-                Menu("Folder Actions", systemImage: "ellipsis.circle") {
-                    Button("Go to Folder…") { activate(); deck.input = .path }
-                    Button("New Folder…") { activate(); deck.input = .folder }
-                    Button("New File…") { activate(); deck.input = .file }
-                    Button("Paste Here…") { activate(); deck.paste() }
-                    Button("Folder Note…") { activate(); deck.input = .note }
-                    Button("Pin Folder") { if !deck.library.pinned.contains(pane.directory) { deck.library.pinned.append(pane.directory) } }
-                    Divider()
-                    Button("Organize by Kind…") { organize() }.disabled(!pane.query.isEmpty || pane.loading)
-                    Button("Refresh") { pane.revision += 1 }
-                }.menuIndicator(.hidden).fixedSize()
-            }.buttonStyle(.plain).labelStyle(.iconOnly)
+        VStack(alignment: .leading, spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    pathMenu.frame(minWidth: 170)
+                    Spacer(minLength: 0)
+                    search.frame(minWidth: 186, idealWidth: 240, maxWidth: 280)
+                    folderMenu
+                }
+                VStack(spacing: 8) {
+                    HStack { pathMenu; Spacer(minLength: 0); folderMenu }
+                    search
+                }
+            }
             if let note = deck.library.notes[pane.directory.path] {
                 Button { activate(); deck.input = .note } label: {
-                    Label(note, systemImage: "note.text").foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    Label(note, systemImage: "note.text").foregroundStyle(.secondary).lineLimit(1)
                 }.buttonStyle(.plain)
             }
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search", text: $pane.query).textFieldStyle(.plain).focused($searching)
-                    .onExitCommand { pane.query = ""; searching = false }
-                if !pane.query.isEmpty {
-                    Button("Clear", systemImage: "xmark.circle.fill") { pane.query = "" }
-                        .buttonStyle(.plain).labelStyle(.iconOnly)
-                }
+        }
+        .padding(.horizontal, deck.tab.panes.count > 1 ? 11 : 19).padding(.vertical, 14)
+        .background(active && deck.tab.panes.count > 1 ? Color.deck.opacity(0.07) : Color.clear)
+    }
+
+    private var pathMenu: some View {
+        Menu {
+            ForEach(ancestors, id: \.self) { url in
+                Button(url.shortPath) { activate(); pane.go(url) }
+            }
+            Divider()
+            Button("Go to Folder…") { activate(); deck.input = .path }
+            Button("Copy Path") { copyPath(pane.directory) }
+            Button("Open in Terminal") { terminal(pane.directory) }
+            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([pane.directory]) }
+        } label: {
+            HStack(spacing: 8) {
+                Text(pane.directory.title).font(.system(size: 17, weight: .semibold)).tracking(-0.3)
+                    .lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).tint(.primary).frame(height: 30).help(pane.directory.path)
+    }
+
+    private var search: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search", text: $pane.query).textFieldStyle(.plain).focused($searching)
+                .onExitCommand { pane.query = ""; searching = false }
+            if pane.loading {
+                ProgressView().controlSize(.mini)
+            } else if !pane.query.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") { pane.query = "" }
+                    .buttonStyle(.plain).labelStyle(.iconOnly)
+            }
+            Menu {
                 Picker("Search in", selection: $pane.area) {
                     ForEach(SearchArea.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.labelsHidden().controlSize(.small).fixedSize()
-                if pane.directory.lastPathComponent == "Downloads" && deck.tab.panes.count == 1 {
-                    Button("Organize…") { organize() }.disabled(!pane.query.isEmpty || pane.loading).controlSize(.small)
+                }
+            } label: {
+                Image(systemName: pane.area == .here ? "chevron.down" : "line.3.horizontal.decrease.circle.fill")
+                    .font(.callout.weight(.medium)).foregroundStyle(pane.area == .here ? Color.secondary : Color.deck)
+            }
+            .fixedSize().menuStyle(.borderlessButton).menuIndicator(.hidden)
+            .help("Search in " + pane.area.rawValue).accessibilityLabel("Search in " + pane.area.rawValue)
+        }
+        .padding(.horizontal, 12).frame(height: 32)
+        .searchSurface(opaque: opaque)
+        .overlay { if searching { Capsule().strokeBorder(Color.deck.opacity(0.55), lineWidth: 1.5) } }
+    }
+
+    private var folderMenu: some View {
+        Menu("Folder Actions", systemImage: "ellipsis.circle") {
+            Button("Open in New Tab") { deck.openTab(at: pane.directory) }
+            Button(deck.tab.pinned ? "Unpin Tab" : "Pin Tab") { deck.tab.pinned.toggle(); deck.save() }
+            Button("Name Tab…") { deck.input = .renameTab }
+            Divider()
+            Button("Go to Folder…") { activate(); deck.input = .path }
+            Button("New Folder…") { activate(); deck.input = .folder }
+            Button("New File…") { activate(); deck.input = .file }
+            Button("Paste Here…") { activate(); deck.paste() }
+            Button("Folder Note…") { activate(); deck.input = .note }
+            Button("Pin Folder") { if !deck.library.pinned.contains(pane.directory) { deck.library.pinned.append(pane.directory) } }
+            Divider()
+            Button("Organize by Kind…") { organize() }.disabled(!pane.query.isEmpty || pane.loading)
+            Button("Refresh") { pane.revision += 1 }
+        }.menuIndicator(.hidden).menuStyle(.borderlessButton).labelStyle(.iconOnly).fixedSize()
+            .font(.system(size: 16)).tint(.secondary)
+    }
+
+    private var columnHeadings: some View {
+        HStack(spacing: 9) {
+            sortLabel(.name)
+            Spacer()
+            if deck.tab.panes.count == 1 { sortLabel(.date) }
+            sortLabel(.size).frame(width: 78, alignment: .trailing)
+        }
+        .padding(.horizontal, 20).padding(.bottom, 8)
+        .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+        .overlay(alignment: .bottom) { Divider().opacity(0.5) }
+    }
+
+    private func sortLabel(_ order: Ordering) -> some View {
+        Button {
+            if deck.library.ordering == order { deck.library.reversed.toggle() }
+            else { deck.library.ordering = order; deck.library.reversed = false }
+        } label: {
+            HStack(spacing: 4) {
+                Text(order.rawValue)
+                if order == deck.library.ordering {
+                    let ascending = (order == .name) != deck.library.reversed
+                    Image(systemName: ascending ? "chevron.up" : "chevron.down").font(.system(size: 8, weight: .bold))
                 }
             }
-        }
-        .padding(.horizontal, 12).padding(.vertical, 9)
-        .background(active && deck.tab.panes.count > 1 ? Color.deck.opacity(0.09) : Color.clear)
+        }.buttonStyle(.plain)
     }
 
     private var ancestors: [URL] {
@@ -171,17 +226,28 @@ struct FilePane: View {
     @ViewBuilder private var contents: some View {
         switch deck.library.display {
         case .list: rows
-        case .icons:
+        case .icons, .material:
+            let material = deck.library.display == .material
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 13) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: material ? 150 : 106), spacing: 6)], spacing: 14) {
                     ForEach(items) { item in
-                        VStack(spacing: 6) {
-                            icon(item, size: 53)
-                            Text(item.name).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center)
-                                .frame(height: 33, alignment: .top)
+                        Group {
+                            if material && item.folder {
+                                TextureFolder(title: item.name, caption: "Folder", files: [], entry: item)
+                            } else {
+                                VStack(spacing: 6) {
+                                    FileGlyph(url: item.id, folder: item.folder, size: material ? 96 : 72)
+                                    Text(item.name).font(.system(size: 12, weight: .medium))
+                                        .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center)
+                                        .frame(height: 33, alignment: .top)
+                                }
+                            }
                         }
-                        .frame(maxWidth: .infinity).padding(6)
-                        .background(pane.selection.contains(item.id) ? Color.deck.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 9))
+                        .help(item.name)
+                        .accessibilityLabel(item.name)
+                        .accessibilityAction { activate(); deck.show(item.id, in: pane) }
+                        .frame(maxWidth: .infinity).padding(8)
+                        .background(pane.selection.contains(item.id) ? Color.deck.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 15))
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { activate(); deck.show(item.id, in: pane) }
                         .onTapGesture {
@@ -194,7 +260,7 @@ struct FilePane: View {
                         .draggable(item.id)
                         .dropDestination(for: URL.self) { urls, _ in drop(urls, on: item) }
                     }
-                }.padding(12)
+                }.padding(.horizontal, 12).padding(.vertical, 8)
             }.focusable()
         case .columns:
             HSplitView {
@@ -215,7 +281,7 @@ struct FilePane: View {
     private var rows: some View {
         List(items, selection: $pane.selection) { item in
             HStack(spacing: 9) {
-                icon(item, size: 22)
+                FileGlyph(url: item.id, folder: item.folder, size: columns ? 23 : 29)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.name).lineLimit(1).truncationMode(.middle)
                     if let excerpt = item.excerpt {
@@ -234,12 +300,13 @@ struct FilePane: View {
                         .foregroundStyle(.secondary).frame(width: 78, alignment: .trailing)
                 }
             }
-            .frame(minHeight: 27).contentShape(Rectangle())
+            .frame(minHeight: columns ? 28 : 35).contentShape(Rectangle())
+            .listRowSeparator(.hidden)
             .tag(item.id)
             .draggable(item.id)
             .dropDestination(for: URL.self) { urls, _ in drop(urls, on: item) }
         }
-        .listStyle(.inset(alternatesRowBackgrounds: true))
+        .listStyle(.inset).scrollContentBackground(.hidden)
         .contextMenu(forSelectionType: URL.self) { ids in actions(ids) } primaryAction: { urls in
             activate()
             if let url = urls.first { deck.show(url, in: pane) }
@@ -249,10 +316,6 @@ struct FilePane: View {
     private func drop(_ urls: [URL], on item: Entry) -> Bool {
         deck.transfer(urls, to: item.folder ? item.id : pane.directory, move: !NSEvent.modifierFlags.contains(.option))
         return true
-    }
-
-    private func icon(_ item: Entry, size: CGFloat) -> some View {
-        Image(nsImage: NSWorkspace.shared.icon(forFile: item.id.path)).resizable().scaledToFit().frame(width: size, height: size)
     }
 
     private func terminal(_ url: URL) {
@@ -311,8 +374,11 @@ private struct FolderColumn: View {
     var body: some View {
         List(files) { file in
             Button { open(file.id) } label: {
-                Label(file.name, systemImage: file.folder ? "folder" : "doc").lineLimit(1)
-                    .foregroundStyle(selected?.path == file.id.path ? Color.deck : .primary)
+                HStack(spacing: 7) {
+                    FileGlyph(url: file.id, folder: file.folder, size: 23)
+                    Text(file.name).lineLimit(1).truncationMode(.middle)
+                        .foregroundStyle(selected?.path == file.id.path ? Color.deck : .primary)
+                }
             }.buttonStyle(.plain)
         }.overlay { if let failure { Text(failure).font(.caption) } }
             .task(id: directory.path + String(hidden)) {

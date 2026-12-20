@@ -2,9 +2,10 @@ import AppKit
 import Observation
 
 enum Display: String, Codable, CaseIterable {
-    case list = "List", icons = "Icons", columns = "Columns"
+    case icons = "Icons", material = "Material Texture", list = "List", columns = "Columns"
     var symbol: String {
         switch self {
+        case .material: "rectangle.grid.2x2"
         case .list: "list.bullet"
         case .icons: "square.grid.2x2"
         case .columns: "rectangle.split.3x1"
@@ -57,7 +58,7 @@ struct Library: Codable {
     var active = 0
     var hidden = false
     var preview = true
-    var display = Display.list
+    var display = Display.icons
     var ordering = Ordering.name
     var reversed = false
 

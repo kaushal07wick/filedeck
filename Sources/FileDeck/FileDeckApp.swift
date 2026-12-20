@@ -66,6 +66,12 @@ struct FileCommands: Commands {
                 (NSApp.keyWindow?.firstResponder as? NSTextView)?.undoManager?.redo()
             }.keyboardShortcut("z", modifiers: [.command, .shift])
         }
+        CommandGroup(after: .appSettings) {
+            Button("Open Full Disk Access Settings…") {
+                NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
+            }
+        }
         CommandMenu("Browse") {
             Button("Back") { deck.pane.back() }.keyboardShortcut("[")
             Button("Forward") { deck.pane.forward() }.keyboardShortcut("]")
@@ -107,8 +113,9 @@ struct Browser: View {
             Sidebar(deck: deck).navigationSplitViewColumnWidth(min: 176, ideal: 209, max: 280)
         } detail: {
             VStack(spacing: 0) {
-                Tabs(deck: deck)
-                Divider()
+                if deck.tabs.count > 1 || deck.tab.pinned || !deck.tab.label.isEmpty || deck.page != .files {
+                    Tabs(deck: deck)
+                }
                 switch deck.page {
                 case .files: FileArea(deck: deck)
                 case .group:
@@ -119,6 +126,7 @@ struct Browser: View {
                 Divider()
                 StatusBar(deck: deck)
             }
+            .background(Color.canvas)
             .navigationTitle(title)
             .toolbar { BrowserTools(deck: deck) }
         }
@@ -133,17 +141,21 @@ struct Browser: View {
         .alert("FileDeck", isPresented: Binding(get: { deck.error != nil }, set: { if !$0 { deck.error = nil } })) {
             Button("OK") { deck.error = nil }
         } message: { Text(deck.error ?? "") }
-        .onChange(of: phase) { _, phase in if phase != .active { deck.save() } }
+        .onChange(of: phase) { _, phase in
+            if phase != .active { deck.save() }
+            else { for pane in deck.tab.panes where pane.problem != nil { pane.revision += 1 } }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in deck.save() }
     }
 }
 
 extension Color {
-    static let deck = Color(nsColor: NSColor(name: nil) { appearance in
+    static let deck = Color(nsColor: .controlAccentColor)
+    static let canvas = Color(nsColor: NSColor(name: nil) { appearance in
         if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
-            return NSColor(srgbRed: 0.23, green: 0.79, blue: 0.76, alpha: 1)
+            return NSColor(srgbRed: 0.105, green: 0.108, blue: 0.126, alpha: 1)
         }
-        return NSColor(srgbRed: 0.0, green: 0.42, blue: 0.45, alpha: 1)
+        return NSColor(srgbRed: 0.995, green: 0.995, blue: 1, alpha: 1)
     })
 }
 
@@ -158,6 +170,7 @@ struct BrowserTools: ToolbarContent {
         }
         ToolbarItemGroup {
             Menu("New", systemImage: "plus") {
+                Button("New Tab", systemImage: "plus.square.on.square") { deck.openTab() }
                 Button("New File…", systemImage: "doc.badge.plus") { deck.page = .files; deck.input = .file }
                 Button("New Folder…", systemImage: "folder.badge.plus") { deck.page = .files; deck.input = .folder }
                 Button("Open Folder…", systemImage: "folder") { deck.choose() }

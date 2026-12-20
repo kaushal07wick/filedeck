@@ -76,7 +76,7 @@ final class BrowserTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite).appendingPathComponent("Studio")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
-        for name in ["Assets", "Design", "Projects", "Reports"] {
+        for name in ["Assets", "Design", "Developer", "Downloads", "Projects", "Reports", "Studio notes"] {
             try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: false)
         }
         for name in ["Brief.md", "Budget.csv", "Preview.jpg", "Presentation.pdf", "Notes.txt"] {
@@ -85,17 +85,45 @@ final class BrowserTests: XCTestCase {
         deck.pane.go(root)
         deck.pane.listing = try Listing.read(root, hidden: false)
         deck.pane.listing.items = Ordering.name.ordered(deck.pane.listing.items, reversed: false)
-        let host = NSHostingView(rootView: Browser(deck: deck))
-        let frame = NSRect(x: 0, y: 0, width: 1170, height: 710)
-        let window = NSWindow(contentRect: frame, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-        window.contentView = host
-        host.layoutSubtreeIfNeeded()
-        XCTAssertGreaterThanOrEqual(host.bounds.width, 840)
-        let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: image)
-        XCTAssertGreaterThan(image.pixelsHigh, 500)
-        if let path = ProcessInfo.processInfo.environment["FILEDECK_SNAPSHOT"] {
-            try image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        for (mode, scheme) in [(Display.list, ColorScheme.dark), (.icons, .light), (.material, .dark), (.columns, .dark)] {
+            deck.library.display = mode
+            let host = NSHostingView(rootView: Browser(deck: deck).environment(\.colorScheme, scheme))
+            let frame = NSRect(x: 0, y: 0, width: 1090, height: 700)
+            let window = NSWindow(contentRect: frame, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            XCTAssertGreaterThanOrEqual(host.bounds.width, 840)
+            let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: image)
+            XCTAssertGreaterThan(image.pixelsHigh, 500)
+            // A missing resource can still leave the text visible over an empty inspector.
+            var copperPixels = 0
+            for x in stride(from: image.pixelsWide * 4 / 5, to: image.pixelsWide, by: 12) {
+                for y in stride(from: 0, to: image.pixelsHigh, by: 12) {
+                    guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    if color.redComponent > 0.5 && color.redComponent - color.greenComponent > 0.2
+                        && color.greenComponent > color.blueComponent + 0.05 { copperPixels += 1 }
+                }
+            }
+            XCTAssertGreaterThan(copperPixels, 45, "Missing Material Texture card in \(mode.rawValue)")
+            if let path = ProcessInfo.processInfo.environment["FILEDECK_SNAPSHOT"] {
+                let url = URL(fileURLWithPath: path).deletingPathExtension()
+                    .appendingPathExtension(mode.rawValue + ".png")
+                try image.representation(using: .png, properties: [:])?.write(to: url)
+            }
         }
+    }
+
+    func testFreeUIArtworkAndSymbols() throws {
+        for layer in ["Glass", "GlassBack", "GlassCover", "GlassPage", "GlassPaper",
+                      "TextureBack", "TexturePaper", "TexturePocket"] {
+            let url = try XCTUnwrap(Bundle.folderArt.url(forResource: layer, withExtension: "png"))
+            let image = try XCTUnwrap(NSImage(contentsOf: url))
+            XCTAssertTrue(image.isValid)
+        }
+        XCTAssertEqual(FolderMark.named("Downloads").symbol, "arrow.down.circle")
+        XCTAssertEqual(FolderMark.named("DESIGN").symbol, "photo")
+        XCTAssertNil(FolderMark.named("Client 07").symbol)
     }
 }

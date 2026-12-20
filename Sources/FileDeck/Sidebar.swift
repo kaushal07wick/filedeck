@@ -28,12 +28,14 @@ struct Sidebar: View {
     private func row(_ title: String, _ icon: String, _ active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                Image(systemName: icon).foregroundStyle(Color.deck).frame(width: 19)
-                Text(title).foregroundStyle(ink.opacity(0.91)).lineLimit(1).truncationMode(.middle)
+                Image(systemName: icon).font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(active || paths.contains(where: { $0.1 == icon }) ? Color.deck : ink.opacity(0.68))
+                    .frame(width: 22)
+                Text(title).font(.system(size: 13, weight: active ? .semibold : .regular)).foregroundStyle(ink.opacity(0.91)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 9).frame(height: 29)
-            .background(active ? Color.deck.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .padding(.horizontal, 9).frame(height: 33)
+            .background(active ? ink.opacity(0.083) : .clear, in: RoundedRectangle(cornerRadius: 10))
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
@@ -56,9 +58,9 @@ struct Sidebar: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
-                    Image(systemName: "square.stack.3d.up.fill").foregroundStyle(Color.deck).font(.title2)
-                    Text("FileDeck").foregroundStyle(ink).font(.system(size: 19, weight: .bold, design: .rounded)).tracking(-0.7)
-                }.padding(10)
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 32, height: 32)
+                    Text("FileDeck").foregroundStyle(ink).font(.system(size: 17, weight: .semibold)).tracking(-0.45)
+                }.padding(.horizontal, 6).padding(.top, 10)
                 heading("Library")
                 ForEach(paths, id: \.2) { title, symbol, path in
                     location(URL(fileURLWithPath: (path as NSString).expandingTildeInPath), title: title, icon: symbol)
@@ -72,11 +74,13 @@ struct Sidebar: View {
                 HStack {
                     heading("Workspaces")
                     Spacer()
-                    Button("Add Workspace", systemImage: "plus") { deck.input = .space }
-                        .labelStyle(.iconOnly).buttonStyle(.borderless).padding(.top, 13).padding(.trailing, 10)
+                    if !deck.library.spaces.isEmpty {
+                        Button("Add Workspace", systemImage: "plus") { deck.input = .space }
+                            .labelStyle(.iconOnly).buttonStyle(.borderless).padding(.top, 13).padding(.trailing, 10)
+                    }
                 }
                 if deck.library.spaces.isEmpty {
-                    row("New Workspace…", "plus.square.on.square", false) { deck.input = .space }
+                    row("New Workspace…", "plus.circle", false) { deck.input = .space }
                 }
                 ForEach(deck.library.spaces) { space in
                     group(space, icon: "square.stack")
@@ -95,7 +99,7 @@ struct Sidebar: View {
                     }
                 }
                 heading("Tools")
-                row("Storage", "externaldrive.badge.checkmark", deck.page == .storage) { deck.page = .storage }
+                row("Storage", "externaldrive", deck.page == .storage) { deck.page = .storage }
                 row("Developer", "chevron.left.forwardslash.chevron.right", deck.page == .tools) { deck.page = .tools }
                 heading("Locations")
                 ForEach(volumes, id: \.self) { url in
@@ -105,14 +109,14 @@ struct Sidebar: View {
                 if cloud.isFolder { location(cloud, title: "iCloud Drive", icon: "icloud") }
             }.padding(.horizontal, 10).padding(.bottom)
         }
-        .background(scheme == .dark ? Color(white: 0.135) : Color(white: 0.95))
+        .background(.regularMaterial)
         .onAppear { refresh() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in refresh() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in refresh() }
     }
 
     private func heading(_ title: String) -> some View {
-        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(ink.opacity(0.63))
+        Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(ink.opacity(0.55))
             .padding(.leading, 10).padding(.top, 14).padding(.bottom, 4)
     }
 }
@@ -132,8 +136,9 @@ struct Tabs: View {
                                     deck.page = .files
                                 } label: {
                                     HStack {
-                                        Image(systemName: tab.pinned ? "pin.fill" : "folder.fill")
-                                            .foregroundStyle(active ? Color.deck : .secondary)
+                                        if tab.pinned {
+                                            Image(systemName: "pin.fill").foregroundStyle(.secondary)
+                                        } else { GlassFolder(mark: .named(tab.active.directory.title), size: 19) }
                                         Text(tab.name).lineLimit(1).truncationMode(.middle)
                                     }.frame(minWidth: 85, maxWidth: 180, alignment: .leading).contentShape(Rectangle())
                                 }
@@ -142,9 +147,8 @@ struct Tabs: View {
                                         .labelStyle(.iconOnly).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
-                            .padding(.horizontal, 12).frame(height: 35)
-                            .background(active ? Color.deck.opacity(0.09) : .clear)
-                            .overlay(alignment: .bottom) { if active { Rectangle().fill(Color.deck).frame(height: 2) } }
+                            .padding(.horizontal, 12).frame(height: 30)
+                            .background(active ? Color.primary.opacity(0.075) : .clear, in: Capsule())
                             .id(tab.id)
                             .contextMenu {
                                 Button(tab.pinned ? "Unpin Tab" : "Pin Tab") { tab.pinned.toggle(); deck.save() }
@@ -156,7 +160,7 @@ struct Tabs: View {
                 }.onChange(of: deck.tab.id) { _, id in reader.scrollTo(id) }
             }
             Button("New Tab", systemImage: "plus") { deck.openTab() }.labelStyle(.iconOnly).padding(.horizontal, 11)
-        }.buttonStyle(.plain).font(.callout).background(.bar)
+        }.buttonStyle(.plain).font(.callout).padding(.horizontal, 10).padding(.vertical, 5)
     }
 }
 
@@ -190,6 +194,6 @@ struct StatusBar: View {
             }
         }
         .font(.callout).monospacedDigit().foregroundStyle(.secondary).controlSize(.small)
-        .padding(.horizontal, 14).frame(height: 34).background(.bar)
+        .padding(.horizontal, 18).frame(height: 31).background(.thinMaterial)
     }
 }

@@ -10,7 +10,7 @@ struct CollectionView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(group.name).font(.system(size: 25, weight: .semibold, design: .rounded))
+                    Text(group.name).font(.title.bold())
                     Text("\(group.items.count) saved references").foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -27,7 +27,7 @@ struct CollectionView: View {
                     } label: {
                         HStack(spacing: 13) {
                             if url.isFileURL {
-                                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 34, height: 34)
+                                FileGlyph(url: url, folder: url.isFolder, size: 38)
                             } else { Image(systemName: "link").foregroundStyle(Color.deck).font(.title2).frame(width: 34) }
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(url.isFileURL ? url.title : url.host ?? url.absoluteString).font(.headline)
@@ -86,7 +86,7 @@ struct ShelfMenu: View {
                 ScrollView {
                     ForEach(deck.library.shelf.items, id: \.self) { url in
                         HStack {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 24, height: 24)
+                            FileGlyph(url: url, folder: url.isFolder, size: 28)
                             Text(url.title).lineLimit(1)
                             Spacer()
                             Button("Remove", systemImage: "xmark") { deck.remove(url, from: deck.library.shelf.id) }
@@ -130,20 +130,21 @@ struct Inspector: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 15) {
+            VStack(alignment: .leading, spacing: 16) {
                 if let item {
                     if item.folder {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: item.id.path)).resizable().scaledToFit()
-                            .frame(maxWidth: .infinity, maxHeight: 122)
+                        SelectedFolder(item: item, hidden: deck.library.hidden)
+                            .id(item.id)
                     } else {
-                        Preview(url: item.id).frame(height: 216).clipShape(RoundedRectangle(cornerRadius: 9))
+                        Preview(url: item.id).frame(height: 210).clipShape(RoundedRectangle(cornerRadius: 12))
+                        Text(item.name).font(.headline).textSelection(.enabled)
                     }
-                    Text(item.name).font(.title3.bold()).textSelection(.enabled)
                     Text(item.id.deletingLastPathComponent().shortPath).foregroundStyle(.secondary).textSelection(.enabled)
                     Divider()
                     LabeledContent("Kind", value: item.folder ? "Folder" : item.kind)
                     if !item.folder { LabeledContent("Size", value: byteText(item.bytes)) }
                     LabeledContent("Modified", value: item.modified.formatted(date: .abbreviated, time: .omitted))
+                    Divider()
                     Button("Quick Look", systemImage: "eye") { deck.peek = item.id }
                     Button("Add to Shelf", systemImage: "tray.and.arrow.down") { deck.add([item.id], to: deck.library.shelf.id) }
                     if ["md", "markdown"].contains(item.id.pathExtension.lowercased()) {
@@ -152,47 +153,79 @@ struct Inspector: View {
                 } else {
                     overview
                 }
-            }.padding(17)
-        }.background(.bar)
+            }
+            .buttonStyle(.plain).padding(.horizontal, 20).padding(.bottom, 22)
+            .padding(.top, item?.folder == false ? 18 : 0)
+        }
+        .background(Color.primary.opacity(0.025))
     }
 
     private var overview: some View {
         let files = pane.listing.items.filter { pane.selection.isEmpty || pane.selection.contains($0.id) }
-        let groups = Dictionary(grouping: files, by: \.kind).sorted { $0.value.count > $1.value.count }
-        let bytes = files.filter(\.regular).reduce(Int64(0)) { $0 + $1.bytes }
-        return VStack(alignment: .leading, spacing: 14) {
-            Text(pane.selection.isEmpty ? "Overview" : "Selection").font(.headline)
-            Text(byteText(bytes)).font(.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit())
-            Text("\(files.count) items · files only, excluding folder contents").font(.callout).foregroundStyle(.secondary)
-            GeometryReader { proxy in
-                HStack(spacing: 0) {
-                    ForEach(Array(groups.enumerated()), id: \.element.key) { index, group in
-                        shade(index).frame(width: proxy.size.width * CGFloat(group.value.count) / CGFloat(max(files.count, 1)))
-                    }
-                }.clipShape(Capsule())
-            }.frame(height: 8)
-            ForEach(Array(groups.enumerated()), id: \.element.key) { index, group in
-                Button {
-                    pane.selection = Set(group.value.map(\.id))
-                } label: {
-                    HStack {
-                        Circle().fill(shade(index)).frame(width: 8, height: 8)
-                        Text(group.key)
-                        Spacer()
-                        Text("\(group.value.count)").foregroundStyle(.secondary).monospacedDigit()
-                    }.contentShape(Rectangle())
-                }.buttonStyle(.plain)
+        let groups = Dictionary(grouping: files, by: \.kind).sorted {
+            $0.value.count == $1.value.count ? $0.key < $1.key : $0.value.count > $1.value.count
+        }
+        let caption = !pane.selection.isEmpty ? "Selected items" : pane.query.isEmpty ? "Folder overview" : "Search results"
+        return VStack(alignment: .leading, spacing: 16) {
+            TextureFolder(title: pane.directory.title, caption: caption, files: files)
+                .padding(.bottom, 6)
+            if !files.isEmpty {
+                Text("Contents").font(.headline)
+                ForEach(groups, id: \.key) { group in
+                    Button { pane.selection = Set(group.value.map(\.id)) } label: {
+                        HStack(spacing: 10) {
+                            Text(group.key)
+                            Spacer(minLength: 3)
+                            GeometryReader { geo in
+                                Capsule().fill(.primary.opacity(0.065))
+                                    .overlay(alignment: .leading) {
+                                        Capsule().fill(Color.deck.opacity(0.7))
+                                            .frame(width: max(3, geo.size.width * CGFloat(group.value.count) / CGFloat(files.count)))
+                                    }
+                            }.frame(width: 44, height: 4)
+                            Text("\(group.value.count)").monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 20, alignment: .trailing)
+                        }.contentShape(Rectangle())
+                    }.help("Select " + group.key.lowercased())
+                }
+                Divider()
             }
-            Divider()
             Button("Organize by Kind…", systemImage: "square.grid.2x2") {
                 deck.stage(Change.organize(files), "Organize by Kind")
             }.disabled(!pane.query.isEmpty || pane.loading)
             Button("Folder Note…", systemImage: "note.text") { deck.input = .note }
         }
     }
+}
 
-    private func shade(_ index: Int) -> Color {
-        let colors: [Color] = [.deck, .orange, .blue, .pink, .mint, .indigo, .yellow, .gray]
-        return colors[index % colors.count]
+private struct SelectedFolder: View {
+    let item: Entry
+    let hidden: Bool
+    @State private var contents: [Entry]?
+    @State private var problem: String?
+
+    var body: some View {
+        Group {
+            if let contents {
+                TextureFolder(title: item.name, caption: "Folder preview", files: contents)
+            } else {
+                VStack {
+                    GlassFolder(mark: .named(item.name), size: 98)
+                    Text(item.name).font(.headline)
+                    if let problem { Text(problem).font(.callout).foregroundStyle(.secondary) }
+                }.frame(maxWidth: .infinity)
+            }
+        }
+        .task(id: hidden) {
+            do {
+                try await Task.sleep(for: .milliseconds(180))
+                let url = item.id
+                let result = try await Task.detached(priority: .utility) {
+                    try Listing.read(url, hidden: hidden).items
+                }.value
+                if !Task.isCancelled { contents = result }
+            } catch {
+                if !Task.isCancelled { contents = nil; problem = error.localizedDescription }
+            }
+        }
     }
 }
